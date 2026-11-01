@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "redrum"
-version = "0.7.0"
-description = "REDCap Deployment, Release and Update Manager"
+version = "0.7.1"
+description = "REDCap Deployment, Remote and Update Manager"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
