@@ -1,2 +1,2 @@
-# REDRum - REDcap Remote Update Manager
+# REDRum - REDCap Remote Update Manager
 
