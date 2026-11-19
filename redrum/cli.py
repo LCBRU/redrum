@@ -1,22 +1,17 @@
-from collections.abc import Generator
-from contextlib import contextmanager
-
-from pathlib import Path
+import subprocess
 import tempfile
 import tomllib
+import zipfile
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
-from rich.console import Console
-from rich.table import Table
-from rich.prompt import Prompt
-
-from pathlib import Path
 from looseversion import LooseVersion
-import zipfile
-import subprocess
-from pathlib import Path
-
 from platformdirs import PlatformDirs
+from rich.console import Console
+from rich.prompt import Prompt
+from rich.table import Table
 
 platform_dirs = PlatformDirs("redrum", "lbrc")
 console = Console()
@@ -56,7 +51,11 @@ def select_item_from_list(title: str, items: list[str]) -> str|None:
     console.clear()
     console.print(table)
 
-    result = Prompt.ask("Select an option or 'q' to quit", choices=[str(i) for i in range(1, len(items)+1)] + ['q'], default="q")
+    result = Prompt.ask(
+        "Select an option or 'q' to quit",
+        choices=[str(i) for i in range(1, len(items) + 1)] + ["q"],
+        default="q",
+    )
 
     if result.isnumeric():
         return items[int(result) - 1]
@@ -65,7 +64,13 @@ def select_item_from_list(title: str, items: list[str]) -> str|None:
 def select_upgrade_file() -> Path | None:
     download_directory = Path(config["download_path"])
 
-    upgrade_files = sorted([f.stem.removeprefix('redcap') for f in  download_directory.glob('redcap*.zip')], key=LooseVersion)
+    upgrade_files = sorted(
+        [
+            f.stem.removeprefix("redcap")
+            for f in download_directory.glob("redcap*.zip")
+        ],
+        key=LooseVersion,
+    )
 
     result = select_item_from_list(
         title="Available Upgrade Files",
@@ -98,12 +103,20 @@ def redcap_folder(upgrade_file: Path) -> Generator[Path]:
 
 
 def upgrade_redcap(redcap_folder: Path, server: str) -> None:
-    console.print(f"Upgrading REDCap on server {server} using files from {redcap_folder} ...")
+    console.print(
+        f"Upgrading REDCap on server {server} "
+        f"using files from {redcap_folder} ..."
+    )
 
-    subprocess.check_output(['scp', '-r', redcap_folder, f'{server}:/local/www/htdocs'])
+    subprocess.check_output(
+        ["scp", "-r", redcap_folder, f"{server}:/local/www/htdocs"]
+    )
 
     console.print(f"[green]Upgrade completed successfully on server {server}.[/green]")
-    Prompt.ask("[orange]Package copied.  Complete the upgrade in the REDCap front end...[/orange]")
+    Prompt.ask(
+        "[orange]Package copied. Complete the upgrade in the "
+        "REDCap front end...[/orange]"
+    )
 
 
 def main() -> None:
