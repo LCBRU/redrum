@@ -1,3 +1,4 @@
+import re
 import subprocess
 import tempfile
 import tomllib
@@ -19,6 +20,9 @@ console = Console()
 DEFAULT_CONFIG: dict[str, Any] = {
     "download_path": platform_dirs.user_downloads_dir,
     "servers": [],
+    "ssh_config_path": Path.home() / ".ssh" / "config",
+    "ssh_hostname_regex": None,
+    "redcap_directory": "/var/www/htdocs",
 }
 
 
@@ -35,7 +39,7 @@ def load_config() -> dict:
 config = load_config()
 
 
-def select_item_from_list(title: str, items: list[str]) -> str|None:
+def select_item_from_list(title: str, columns: list[str], items: dict[str, dict[str, str]]) -> str|None:
 
     if not items:
         return None
@@ -43,10 +47,18 @@ def select_item_from_list(title: str, items: list[str]) -> str|None:
     table = Table(title=title)
 
     table.add_column("Option", justify="right", style="cyan", no_wrap=True)
-    table.add_column("File", style="magenta")
 
-    for i, f in enumerate(items, 1):
-        table.add_row(str(i), f)
+    for c in columns:
+        table.add_column(c.title(), style="magenta")
+
+    for i, (_, f) in enumerate(items.items(), 1):
+        print(f)
+        cols = [str(i)]
+
+        for c in columns:
+            cols.append(f[c])
+
+        table.add_row(*cols)
 
     console.clear()
     console.print(table)
@@ -58,7 +70,7 @@ def select_item_from_list(title: str, items: list[str]) -> str|None:
     )
 
     if result.isnumeric():
-        return items[int(result) - 1]
+        return list(items.keys())[int(result) - 1]
 
 
 def select_upgrade_file() -> Path | None:
@@ -72,22 +84,75 @@ def select_upgrade_file() -> Path | None:
         key=LooseVersion,
     )
 
+    uf_dict = {
+        f: {"file": f}
+        for f in upgrade_files
+    }
+
     result = select_item_from_list(
         title="Available Upgrade Files",
-        items=upgrade_files,
+        columns=['file'],
+        items=uf_dict,
     )
 
     if result:
         return download_directory / f'redcap{result}.zip'
 
 
-def select_server() -> str | None:
+def get_hostnames_from_ssh_config() ->list[str]:
+    ssh_config = Path(config["ssh_config_path"])
+
+    if not ssh_config.is_file():
+        return []
+
+    hostnames = []
+    with ssh_config.open() as file:
+        for line in file:
+            fields = line.split("#", 1)[0].split()
+            if len(fields) < 2 or fields[0].lower() != "host":
+                continue
+
+            hostnames.extend(
+                hostname
+                for hostname in fields[1:]
+                if not any(char in hostname for char in "*!?")
+            )
+
+    if config["ssh_hostname_regex"]:
+        hostnames = sorted([
+            hostname
+            for hostname in hostnames
+            if re.search(config["ssh_hostname_regex"], hostname)
+        ])
+
+    return [{
+        "hostname": h,
+    } for h in hostnames]
+
+
+def select_server() -> dict | None:
+    DEFAULT_SERVER: dict[str, Any] = {
+        "redcap_directory": config["redcap_directory"],
+    }
+
     servers = config["servers"]
 
-    return select_item_from_list(
+    if not servers:
+        servers = get_hostnames_from_ssh_config()
+
+    server_dict = {
+        s['hostname']: DEFAULT_SERVER | s
+        for s in servers
+    }
+
+    selected = select_item_from_list(
         title="Available Servers",
-        items=servers,
+        columns=['hostname', 'redcap_directory'],
+        items=server_dict,
     )
+
+    if selected:
+        return server_dict[selected]
     
 
 @contextmanager
@@ -102,20 +167,20 @@ def redcap_folder(upgrade_file: Path) -> Generator[Path]:
         yield redcap_folder
 
 
-def upgrade_redcap(redcap_folder: Path, server: str) -> None:
+def upgrade_redcap(redcap_folder: Path, server: dict) -> None:
     console.print(
-        f"Upgrading REDCap on server {server} "
-        f"using files from {redcap_folder} ..."
+        f"Upgrading REDCap on server {server} using files from {redcap_folder} ..."
     )
 
-    subprocess.check_output(
-        ["scp", "-r", redcap_folder, f"{server}:/local/www/htdocs"]
-    )
+    subprocess.check_output(['scp', '-r', redcap_folder, f'{server["hostname"]}:{server["redcap_directory"]}'])
 
-    console.print(f"[green]Upgrade completed successfully on server {server}.[/green]")
+    console.print(
+        f"[green]Upgrade completed successfully on server {server['hostname']} "
+        f"to directory {server['redcap_directory']}.[/green]"
+    )
     Prompt.ask(
-        "[orange]Package copied. Complete the upgrade in the "
-        "REDCap front end...[/orange]"
+        "[orange]Package copied.  Complete the upgrade in the REDCap front "
+        "end...[/orange]"
     )
 
 
