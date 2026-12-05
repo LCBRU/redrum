@@ -1,3 +1,4 @@
+import threading
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -96,6 +97,35 @@ def test_select_server_uses_configured_servers(
     )
 
     assert cli.select_server() == "server-one"
+
+
+def test_add_current_redcap_version_to_servers_checks_servers_concurrently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    barrier = threading.Barrier(2)
+
+    def get_version(server: dict[str, str]) -> str | None:
+        barrier.wait(timeout=2)
+        return "14.0.1" if server["hostname"] == "server-one" else None
+
+    servers = {
+        "server-one": {"hostname": "server-one"},
+        "server-two": {"hostname": "server-two"},
+    }
+    monkeypatch.setattr(cli, "get_current_redcap_version", get_version)
+
+    cli.add_current_redcap_version_to_servers(servers)
+
+    assert servers == {
+        "server-one": {
+            "hostname": "server-one",
+            "current_redcap_version": "14.0.1",
+        },
+        "server-two": {
+            "hostname": "server-two",
+            "current_redcap_version": "<version_not_found>",
+        },
+    }
 
 
 def test_redcap_folder_extracts_release_directory(tmp_path: Path) -> None:

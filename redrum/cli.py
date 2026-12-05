@@ -1,24 +1,33 @@
+import os
 import re
 import subprocess
+import sys
 import tempfile
 import tomllib
 import zipfile
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from looseversion import LooseVersion
-from platformdirs import PlatformDirs
 from rich.console import Console
 from rich.prompt import Prompt
 from rich.table import Table
 
-platform_dirs = PlatformDirs("redrum", "lbrc")
+if os.name == "nt":
+    user_config_dir = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "lbrc" / "redrum"
+elif sys.platform == "darwin":
+    user_config_dir = Path.home() / "Library" / "Application Support" / "redrum"
+else:
+    user_config_dir = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "redrum"
+
+user_downloads_dir = Path.home() / "Downloads"
 console = Console()
 
 DEFAULT_CONFIG: dict[str, Any] = {
-    "download_path": platform_dirs.user_downloads_dir,
+    "download_path": user_downloads_dir,
     "servers": [],
     "ssh_config_path": Path.home() / ".ssh" / "config",
     "ssh_hostname_regex": None,
@@ -27,7 +36,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
 
 def load_config() -> dict:
-    path = Path(platform_dirs.user_config_dir) / "config.toml"
+    path = user_config_dir / "config.toml"
 
     if not path.is_file():
         return DEFAULT_CONFIG.copy()
@@ -150,8 +159,14 @@ def get_current_redcap_version(server: dict) -> str | None:
     
 
 def add_current_redcap_version_to_servers(servers: dict[str, dict[str, Any]]) -> None:
-    for server in servers.values():
-        server["current_redcap_version"] = get_current_redcap_version(server) or '<version_not_found>'
+    server_list = list(servers.values())
+    if not server_list:
+        return
+
+    with ThreadPoolExecutor(max_workers=min(8, len(server_list))) as executor:
+        versions = executor.map(get_current_redcap_version, server_list)
+        for server, version in zip(server_list, versions, strict=True):
+            server["current_redcap_version"] = version or '<version_not_found>'
         
 def select_server() -> dict | None:
     DEFAULT_SERVER: dict[str, Any] = {
