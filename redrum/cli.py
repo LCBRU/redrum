@@ -143,8 +143,8 @@ def get_current_redcap_version(server: dict) -> str | None:
         return None
     
 
-def add_current_redcap_version_to_servers(servers: list[dict[str, str]]) -> None:
-    for server in servers:
+def add_current_redcap_version_to_servers(servers: dict[str, dict[str, Any]]) -> None:
+    for server in servers.values():
         server["current_redcap_version"] = get_current_redcap_version(server) or '<version_not_found>'
         
 def select_server() -> dict | None:
@@ -162,7 +162,7 @@ def select_server() -> dict | None:
         for s in servers
     }
 
-    add_current_redcap_version_to_servers(servers)
+    add_current_redcap_version_to_servers(server_dict)
     
     selected = select_item_from_list(
         title="Available Servers",
