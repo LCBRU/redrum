@@ -193,8 +193,9 @@ def redcap_folder(upgrade_file: Path) -> Generator[Path]:
 
 
 def upgrade_redcap(redcap_folder: Path, server: dict) -> None:
+    console.clear()
     console.print(
-        f"Upgrading REDCap on server {server} using files from {redcap_folder} ..."
+        f"Upgrading REDCap on server {server['hostname']} in folder {server['redcap_directory']} ..."
     )
 
     subprocess.check_output(['scp', '-r', redcap_folder, f'{server["hostname"]}:{server["redcap_directory"]}'])
