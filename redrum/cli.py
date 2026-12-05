@@ -157,13 +157,13 @@ def select_server() -> dict | None:
     if not servers:
         servers = get_hostnames_from_ssh_config()
     
-    add_current_redcap_version_to_servers(servers)
-    
     server_dict = {
         s['hostname']: DEFAULT_SERVER | s
         for s in servers
     }
 
+    add_current_redcap_version_to_servers(servers)
+    
     selected = select_item_from_list(
         title="Available Servers",
         columns=['hostname', 'redcap_directory', 'current_redcap_version'],
