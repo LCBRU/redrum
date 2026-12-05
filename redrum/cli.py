@@ -137,7 +137,13 @@ def get_current_redcap_version(server: dict) -> str | None:
             stderr=subprocess.DEVNULL,
         ).decode().strip().splitlines()
 
-        return version_folders[-1].split('/')[-1] if version_folders else None
+        max_version = max(
+            (f.split('/')[-1].removeprefix('redcap_v') for f in version_folders),
+            key=LooseVersion,
+            default=None,
+        )
+
+        return max_version
 
     except subprocess.CalledProcessError:
         return None
