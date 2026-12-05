@@ -99,7 +99,7 @@ def select_upgrade_file() -> Path | None:
         return download_directory / f'redcap{result}.zip'
 
 
-def get_hostnames_from_ssh_config() ->list[str]:
+def get_hostnames_from_ssh_config() -> list[dict[str, str]]:
     ssh_config = Path(config["ssh_config_path"])
 
     if not ssh_config.is_file():
@@ -130,6 +130,23 @@ def get_hostnames_from_ssh_config() ->list[str]:
     } for h in hostnames]
 
 
+def get_current_redcap_version(server: dict) -> str | None:
+    try:
+        version_folders: list[str] = subprocess.check_output(
+            ['ssh', server["hostname"], f'ls -d {server["redcap_directory"]}/redcap_v*'],
+            stderr=subprocess.DEVNULL,
+        ).decode().strip().splitlines()
+
+        return version_folders[-1].split('/')[-1] if version_folders else None
+
+    except subprocess.CalledProcessError:
+        return None
+    
+
+def add_current_redcap_version_to_servers(servers: list[dict[str, str]]) -> None:
+    for server in servers:
+        server["current_redcap_version"] = get_current_redcap_version(server) or '<version_not_found>'
+        
 def select_server() -> dict | None:
     DEFAULT_SERVER: dict[str, Any] = {
         "redcap_directory": config["redcap_directory"],
@@ -139,7 +156,9 @@ def select_server() -> dict | None:
 
     if not servers:
         servers = get_hostnames_from_ssh_config()
-
+    
+    add_current_redcap_version_to_servers(servers)
+    
     server_dict = {
         s['hostname']: DEFAULT_SERVER | s
         for s in servers
@@ -147,7 +166,7 @@ def select_server() -> dict | None:
 
     selected = select_item_from_list(
         title="Available Servers",
-        columns=['hostname', 'redcap_directory'],
+        columns=['hostname', 'redcap_directory', 'current_redcap_version'],
         items=server_dict,
     )
 
@@ -174,6 +193,8 @@ def upgrade_redcap(redcap_folder: Path, server: dict) -> None:
 
     subprocess.check_output(['scp', '-r', redcap_folder, f'{server["hostname"]}:{server["redcap_directory"]}'])
 
+    console.clear()
+
     console.print(
         f"[green]Upgrade completed successfully on server {server['hostname']} "
         f"to directory {server['redcap_directory']}.[/green]"
@@ -182,6 +203,26 @@ def upgrade_redcap(redcap_folder: Path, server: dict) -> None:
         "[orange]Package copied.  Complete the upgrade in the REDCap front "
         "end...[/orange]"
     )
+
+
+def clean_upgrades() -> None:
+    download_directory = Path(config["download_path"])
+
+    upgrade_files = list(download_directory.glob("redcap*.zip"))
+
+    if not upgrade_files:
+        return
+
+    console.clear()    
+    if Prompt.ask(
+        f"[red]Do you want to delete {len(upgrade_files)} upgrade files?[/red]",
+        choices=["y", "n"],
+        default="n",
+    ) != "y":
+        return
+
+    for file_to_delete in upgrade_files:
+        file_to_delete.unlink()
 
 
 def main() -> None:
@@ -194,6 +235,7 @@ def main() -> None:
             while server := select_server():
                 upgrade_redcap(rf, server)
 
+    clean_upgrades()
 
 if __name__ == "__main__":
     main()
